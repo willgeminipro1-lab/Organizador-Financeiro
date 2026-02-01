@@ -1,0 +1,626 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Wallet, 
+  BookOpen, 
+  Plus, 
+  PieChart, 
+  Trash2, 
+  CheckCircle, 
+  Circle, 
+  Settings, 
+  ChevronRight, 
+  ArrowLeft,
+  Download,
+  UploadCloud,
+  X
+} from 'lucide-react';
+import { PieChart as RePieChart, Pie, Cell, ResponsiveContainer, Tooltip as ReTooltip } from 'recharts';
+
+/**
+ * --- ARQUITETURA E ESTADO ---
+ * O App usa localStorage para persistência offline.
+ * Estado dividido em: User (auth), Expenses (financeiro) e Studies (estudos).
+ */
+
+// Cores para o gráfico e UI
+const COLORS = {
+  essential: '#3b82f6', // Blue-500
+  nonEssential: '#ef4444', // Red-500
+  bg: 'bg-slate-900',
+  card: 'bg-slate-800',
+  text: 'text-slate-50',
+  accent: 'bg-emerald-500'
+};
+
+const CATEGORIAS_PADRAO = [
+  "Alimentação", "Mercado", "Transporte", "Moradia (Luz/Água)", 
+  "Lazer", "Saúde", "Educação", "Assinaturas", "Outros"
+];
+
+const LifeFocusApp = () => {
+  // --- ESTADOS GLOBAIS ---
+  const [view, setView] = useState('welcome'); // welcome, dashboard, finance, studies
+  const [user, setUser] = useState('');
+  const [expenses, setExpenses] = useState([]);
+  const [studies, setStudies] = useState([]);
+  
+  // --- ESTADOS DE UI ---
+  const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
+  const [activeSubject, setActiveSubject] = useState(null); // Se null, mostra lista de matérias. Se preenchido, mostra tópicos.
+
+  // --- PERSISTÊNCIA (Carregar dados ao iniciar) ---
+  useEffect(() => {
+    const savedUser = localStorage.getItem('lifefocus_user');
+    const savedExpenses = localStorage.getItem('lifefocus_expenses');
+    const savedStudies = localStorage.getItem('lifefocus_studies');
+
+    if (savedUser) {
+      setUser(savedUser);
+      setView('dashboard');
+    }
+    if (savedExpenses) setExpenses(JSON.parse(savedExpenses));
+    if (savedStudies) setStudies(JSON.parse(savedStudies));
+  }, []);
+
+  // --- PERSISTÊNCIA (Salvar dados ao mudar) ---
+  useEffect(() => {
+    localStorage.setItem('lifefocus_expenses', JSON.stringify(expenses));
+  }, [expenses]);
+
+  useEffect(() => {
+    localStorage.setItem('lifefocus_studies', JSON.stringify(studies));
+  }, [studies]);
+
+  // --- FUNÇÕES DE LÓGICA: FINANCEIRO ---
+  const addExpense = (expense) => {
+    setExpenses([expense, ...expenses]);
+    setIsAddExpenseOpen(false);
+  };
+
+  const removeExpense = (id) => {
+    setExpenses(expenses.filter(e => e.id !== id));
+  };
+
+  const currentMonthExpenses = useMemo(() => {
+    const now = new Date();
+    return expenses.filter(e => {
+      const eDate = new Date(e.date);
+      return eDate.getMonth() === now.getMonth() && eDate.getFullYear() === now.getFullYear();
+    });
+  }, [expenses]);
+
+  const totalSpent = useMemo(() => {
+    return currentMonthExpenses.reduce((acc, curr) => acc + parseFloat(curr.value), 0);
+  }, [currentMonthExpenses]);
+
+  const chartData = useMemo(() => {
+    const essential = currentMonthExpenses
+      .filter(e => e.isEssential)
+      .reduce((acc, curr) => acc + parseFloat(curr.value), 0);
+    const nonEssential = currentMonthExpenses
+      .filter(e => !e.isEssential)
+      .reduce((acc, curr) => acc + parseFloat(curr.value), 0);
+    
+    // Evitar gráfico vazio
+    if (essential === 0 && nonEssential === 0) return [];
+
+    return [
+      { name: 'Essencial', value: essential },
+      { name: 'Não Essencial', value: nonEssential },
+    ];
+  }, [currentMonthExpenses]);
+
+  // --- FUNÇÕES DE LÓGICA: ESTUDOS ---
+  const addSubject = (name) => {
+    const newSubject = { id: Date.now(), name, topics: [] };
+    setStudies([...studies, newSubject]);
+  };
+
+  const importPDFSimulation = (subjectId) => {
+    // Simulação de leitura de PDF (Devido a limitações de ambiente web seguro)
+    const mockTopics = [
+      { id: Date.now() + 1, title: "Introdução à Matéria", done: false },
+      { id: Date.now() + 2, title: "Conceitos Fundamentais", done: false },
+      { id: Date.now() + 3, title: "Estudo de Caso Prático", done: false },
+      { id: Date.now() + 4, title: "Revisão Geral", done: false }
+    ];
+    
+    setStudies(studies.map(s => {
+      if (s.id === subjectId) {
+        return { ...s, topics: [...s.topics, ...mockTopics] };
+      }
+      return s;
+    }));
+  };
+
+  const addTopicManual = (subjectId, topicName) => {
+    const newTopic = { id: Date.now(), title: topicName, done: false };
+    setStudies(studies.map(s => {
+      if (s.id === subjectId) return { ...s, topics: [...s.topics, newTopic] };
+      return s;
+    }));
+  };
+
+  const toggleTopic = (subjectId, topicId) => {
+    setStudies(studies.map(s => {
+      if (s.id === subjectId) {
+        const updatedTopics = s.topics.map(t => 
+          t.id === topicId ? { ...t, done: !t.done } : t
+        );
+        return { ...s, topics: updatedTopics };
+      }
+      return s;
+    }));
+  };
+
+  const deleteSubject = (id) => {
+    setStudies(studies.filter(s => s.id !== id));
+    if (activeSubject === id) setActiveSubject(null);
+  };
+
+  // --- RENDERIZAÇÃO: TELAS ---
+
+  // 1. TELA DE LOGIN
+  if (view === 'welcome') {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-slate-900 text-white p-6">
+        <div className="w-20 h-20 bg-emerald-500 rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-emerald-500/20">
+          <Settings size={40} className="text-white" />
+        </div>
+        <h1 className="text-3xl font-bold mb-2">LifeFocus</h1>
+        <p className="text-slate-400 mb-8 text-center">Organize suas finanças e estudos em um só lugar. Offline e seguro.</p>
+        
+        <form 
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = e.target.username.value;
+            if(name) {
+              localStorage.setItem('lifefocus_user', name);
+              setUser(name);
+              setView('dashboard');
+            }
+          }}
+          className="w-full max-w-xs flex flex-col gap-4"
+        >
+          <input 
+            name="username"
+            type="text" 
+            placeholder="Como devemos te chamar?" 
+            className="w-full p-4 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500 transition-all"
+            autoFocus
+          />
+          <button type="submit" className="w-full bg-emerald-500 hover:bg-emerald-600 p-4 rounded-xl font-bold transition-all transform active:scale-95">
+            Entrar
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // 2. TELA DASHBOARD (HOME)
+  const DashboardScreen = () => (
+    <div className="p-6 pb-24 animate-fade-in">
+      <header className="flex justify-between items-center mb-8">
+        <div>
+          <p className="text-slate-400 text-sm">Olá, {user}</p>
+          <h2 className="text-2xl font-bold text-white">Resumo Geral</h2>
+        </div>
+        <div className="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center">
+          <Settings size={20} className="text-slate-400" />
+        </div>
+      </header>
+
+      {/* Card Principal */}
+      <div className="bg-gradient-to-br from-emerald-600 to-emerald-800 rounded-3xl p-6 shadow-xl shadow-emerald-900/50 mb-6">
+        <p className="text-emerald-100 mb-1 font-medium">Gastos deste mês</p>
+        <h3 className="text-4xl font-bold text-white mb-4">
+          R$ {totalSpent.toFixed(2).replace('.', ',')}
+        </h3>
+        <div className="flex gap-2">
+          <button onClick={() => setView('finance')} className="bg-white/20 hover:bg-white/30 backdrop-blur-md px-4 py-2 rounded-lg text-sm text-white font-medium transition-colors">
+            Ver Detalhes
+          </button>
+          <button onClick={() => setIsAddExpenseOpen(true)} className="bg-white text-emerald-900 px-4 py-2 rounded-lg text-sm font-bold shadow-lg active:scale-95 transition-transform">
+            + Novo Gasto
+          </button>
+        </div>
+      </div>
+
+      {/* Resumo de Estudos */}
+      <div className="mb-6">
+        <div className="flex justify-between items-end mb-4">
+          <h3 className="text-xl font-bold text-white">Estudos Ativos</h3>
+          <button onClick={() => setView('studies')} className="text-emerald-400 text-sm font-medium">Ver todos</button>
+        </div>
+        
+        <div className="space-y-3">
+          {studies.length === 0 ? (
+            <div className="p-6 bg-slate-800 rounded-2xl border border-dashed border-slate-700 text-center">
+              <p className="text-slate-400">Nenhuma matéria cadastrada.</p>
+            </div>
+          ) : (
+            studies.slice(0, 3).map(subject => {
+              const total = subject.topics.length;
+              const done = subject.topics.filter(t => t.done).length;
+              const progress = total === 0 ? 0 : (done / total) * 100;
+              
+              return (
+                <div key={subject.id} className="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col gap-2">
+                  <div className="flex justify-between items-center">
+                    <span className="font-semibold text-white">{subject.name}</span>
+                    <span className="text-xs text-slate-400">{done}/{total} tópicos</span>
+                  </div>
+                  <div className="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-500 transition-all duration-500" style={{ width: `${progress}%` }}></div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  // 3. TELA FINANCEIRO
+  const FinanceScreen = () => (
+    <div className="p-6 pb-24 animate-fade-in">
+      <h2 className="text-2xl font-bold text-white mb-6">Controle Financeiro</h2>
+      
+      {/* Gráfico */}
+      <div className="bg-slate-800 rounded-2xl p-4 mb-6 border border-slate-700">
+        <h3 className="text-slate-300 font-medium mb-4 text-center">Essencial vs Não Essencial</h3>
+        <div className="h-48 w-full flex items-center justify-center">
+          {chartData.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <RePieChart>
+                <Pie
+                  data={chartData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={50}
+                  outerRadius={70}
+                  paddingAngle={5}
+                  dataKey="value"
+                  stroke="none"
+                >
+                  {chartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.name === 'Essencial' ? COLORS.essential : COLORS.nonEssential} />
+                  ))}
+                </Pie>
+                <ReTooltip 
+                  contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#fff' }}
+                  itemStyle={{ color: '#fff' }}
+                  formatter={(value) => `R$ ${value.toFixed(2)}`}
+                />
+              </RePieChart>
+            </ResponsiveContainer>
+          ) : (
+            <p className="text-slate-500 text-sm">Adicione gastos para ver o gráfico</p>
+          )}
+        </div>
+        <div className="flex justify-center gap-6 mt-2 text-sm">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full bg-blue-500"></div>
+            <span className="text-slate-300">Essencial</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full bg-red-500"></div>
+            <span className="text-slate-300">Não Essencial</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Lista de Gastos */}
+      <h3 className="text-lg font-bold text-white mb-3">Histórico do Mês</h3>
+      <div className="space-y-3">
+        {currentMonthExpenses.length === 0 ? (
+           <div className="text-center py-8 text-slate-500">
+             Nenhum gasto registrado neste mês.
+           </div>
+        ) : (
+          currentMonthExpenses.sort((a,b) => new Date(b.date) - new Date(a.date)).map(expense => (
+            <div key={expense.id} className="flex justify-between items-center bg-slate-800 p-4 rounded-xl border border-slate-700">
+              <div className="flex items-center gap-3">
+                <div className={`w-2 h-10 rounded-full ${expense.isEssential ? 'bg-blue-500' : 'bg-red-500'}`}></div>
+                <div>
+                  <p className="font-semibold text-white">{expense.category}</p>
+                  <p className="text-xs text-slate-400">{new Date(expense.date).toLocaleDateString('pt-BR')}</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="font-bold text-white">R$ {parseFloat(expense.value).toFixed(2)}</p>
+                <button onClick={() => removeExpense(expense.id)} className="text-xs text-red-400 mt-1 opacity-50 hover:opacity-100">
+                  Excluir
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* FAB (Floating Action Button) */}
+      <button 
+        onClick={() => setIsAddExpenseOpen(true)}
+        className="fixed bottom-24 right-6 w-14 h-14 bg-emerald-500 rounded-full flex items-center justify-center shadow-lg shadow-emerald-500/30 text-white z-10 active:scale-90 transition-transform"
+      >
+        <Plus size={28} />
+      </button>
+    </div>
+  );
+
+  // 4. TELA ESTUDOS
+  const StudiesScreen = () => {
+    // Sub-tela: Detalhes da Matéria
+    if (activeSubject) {
+      const subject = studies.find(s => s.id === activeSubject);
+      if (!subject) return setActiveSubject(null);
+
+      return (
+        <div className="p-6 pb-24 h-full flex flex-col animate-fade-in">
+          <div className="flex items-center gap-4 mb-6">
+            <button onClick={() => setActiveSubject(null)} className="p-2 -ml-2 text-slate-400 hover:text-white">
+              <ArrowLeft size={24} />
+            </button>
+            <h2 className="text-2xl font-bold text-white truncate">{subject.name}</h2>
+          </div>
+
+          <div className="flex gap-2 mb-6">
+            <button 
+              onClick={() => importPDFSimulation(subject.id)}
+              className="flex-1 bg-slate-800 border border-slate-700 p-3 rounded-xl flex items-center justify-center gap-2 text-emerald-400 active:bg-slate-700"
+            >
+              <UploadCloud size={18} />
+              <span className="text-sm font-medium">Importar PDF</span>
+            </button>
+            <button 
+              onClick={() => {
+                const topic = prompt("Nome do novo tópico:");
+                if(topic) addTopicManual(subject.id, topic);
+              }}
+              className="flex-1 bg-emerald-500/10 border border-emerald-500/50 p-3 rounded-xl flex items-center justify-center gap-2 text-emerald-400 active:bg-emerald-500/20"
+            >
+              <Plus size={18} />
+              <span className="text-sm font-medium">Adicionar Tópico</span>
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-3">
+            {subject.topics.length === 0 ? (
+               <div className="text-center mt-10 text-slate-500 px-8">
+                 <BookOpen size={48} className="mx-auto mb-4 opacity-20" />
+                 <p>Nenhum conteúdo adicionado.</p>
+                 <p className="text-sm mt-2">Clique em "Importar PDF" para simular a extração de tópicos ou adicione manualmente.</p>
+               </div>
+            ) : (
+              subject.topics.map(topic => (
+                <div 
+                  key={topic.id} 
+                  onClick={() => toggleTopic(subject.id, topic.id)}
+                  className={`p-4 rounded-xl border flex items-center gap-3 cursor-pointer transition-all ${topic.done ? 'bg-emerald-900/20 border-emerald-500/30' : 'bg-slate-800 border-slate-700'}`}
+                >
+                  {topic.done ? (
+                    <CheckCircle className="text-emerald-500 shrink-0" size={24} />
+                  ) : (
+                    <Circle className="text-slate-500 shrink-0" size={24} />
+                  )}
+                  <span className={`text-base ${topic.done ? 'text-emerald-200 line-through' : 'text-white'}`}>
+                    {topic.title}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Sub-tela: Lista de Matérias
+    return (
+      <div className="p-6 pb-24 animate-fade-in">
+        <h2 className="text-2xl font-bold text-white mb-6">Meus Estudos</h2>
+        
+        <div className="grid grid-cols-1 gap-4">
+          {studies.map(subject => {
+            const total = subject.topics.length;
+            const done = subject.topics.filter(t => t.done).length;
+            
+            return (
+              <div 
+                key={subject.id} 
+                onClick={() => setActiveSubject(subject.id)}
+                className="bg-slate-800 p-5 rounded-2xl border border-slate-700 hover:border-emerald-500/50 transition-all cursor-pointer group relative overflow-hidden"
+              >
+                <div className="absolute top-4 right-4 text-slate-600 group-hover:text-emerald-500 transition-colors">
+                  <ChevronRight size={20} />
+                </div>
+                
+                <h3 className="text-lg font-bold text-white mb-1">{subject.name}</h3>
+                <p className="text-sm text-slate-400 mb-4">{done} de {total} tópicos concluídos</p>
+                
+                <div className="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-emerald-500" 
+                    style={{ width: `${total === 0 ? 0 : (done/total)*100}%` }}
+                  ></div>
+                </div>
+
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if(confirm('Excluir esta matéria e todos os tópicos?')) deleteSubject(subject.id);
+                  }}
+                  className="absolute bottom-4 right-4 p-2 text-slate-600 hover:text-red-400 z-10"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            );
+          })}
+
+          <button 
+            onClick={() => {
+              const name = prompt("Nome da Matéria (ex: Português):");
+              if(name) addSubject(name);
+            }}
+            className="border-2 border-dashed border-slate-700 rounded-2xl p-6 flex flex-col items-center justify-center text-slate-500 hover:text-emerald-500 hover:border-emerald-500/50 transition-all gap-2"
+          >
+            <Plus size={32} />
+            <span className="font-medium">Nova Matéria</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  // MODAL: ADICIONAR GASTO
+  const AddExpenseModal = () => {
+    if (!isAddExpenseOpen) return null;
+    
+    // Estado local do formulário
+    const [formData, setFormData] = useState({
+      value: '',
+      category: CATEGORIAS_PADRAO[0],
+      date: new Date().toISOString().split('T')[0],
+      isEssential: true
+    });
+
+    return (
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center animate-fade-in">
+        <div className="bg-slate-900 w-full sm:w-96 rounded-t-3xl sm:rounded-3xl p-6 border-t sm:border border-slate-700 shadow-2xl">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="text-xl font-bold text-white">Novo Gasto</h3>
+            <button onClick={() => setIsAddExpenseOpen(false)} className="bg-slate-800 p-2 rounded-full text-slate-400 hover:text-white">
+              <X size={20} />
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="text-xs text-slate-400 mb-1 block">Valor (R$)</label>
+              <input 
+                type="number" 
+                step="0.01"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-4 text-2xl font-bold text-white focus:border-emerald-500 focus:outline-none"
+                placeholder="0,00"
+                value={formData.value}
+                onChange={e => setFormData({...formData, value: e.target.value})}
+                autoFocus
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-slate-400 mb-1 block">Data</label>
+                <input 
+                  type="date" 
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white focus:border-emerald-500 focus:outline-none"
+                  value={formData.date}
+                  onChange={e => setFormData({...formData, date: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 mb-1 block">Categoria</label>
+                <select 
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white focus:border-emerald-500 focus:outline-none appearance-none"
+                  value={formData.category}
+                  onChange={e => setFormData({...formData, category: e.target.value})}
+                >
+                  {CATEGORIAS_PADRAO.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-400 mb-2 block">Prioridade</label>
+              <div className="flex gap-3">
+                <button 
+                  type="button"
+                  onClick={() => setFormData({...formData, isEssential: true})}
+                  className={`flex-1 p-3 rounded-xl border flex items-center justify-center gap-2 transition-all ${formData.isEssential ? 'bg-blue-500/20 border-blue-500 text-blue-400' : 'bg-slate-800 border-slate-700 text-slate-500'}`}
+                >
+                  <div className={`w-3 h-3 rounded-full ${formData.isEssential ? 'bg-blue-500' : 'bg-slate-600'}`}></div>
+                  Essencial
+                </button>
+                <button 
+                  type="button"
+                  onClick={() => setFormData({...formData, isEssential: false})}
+                  className={`flex-1 p-3 rounded-xl border flex items-center justify-center gap-2 transition-all ${!formData.isEssential ? 'bg-red-500/20 border-red-500 text-red-400' : 'bg-slate-800 border-slate-700 text-slate-500'}`}
+                >
+                  <div className={`w-3 h-3 rounded-full ${!formData.isEssential ? 'bg-red-500' : 'bg-slate-600'}`}></div>
+                  Supérfluo
+                </button>
+              </div>
+            </div>
+            
+            <div className="pt-4">
+              <p className="text-xs text-slate-500 text-center mb-3 flex items-center justify-center gap-1">
+                <Wallet size={12} />
+                Sincronização bancária indisponível via Web
+              </p>
+              <button 
+                onClick={() => {
+                  if(!formData.value) return alert('Insira um valor!');
+                  addExpense({ id: Date.now(), ...formData });
+                }}
+                className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold p-4 rounded-xl shadow-lg shadow-emerald-500/20 transition-all active:scale-95"
+              >
+                Confirmar Gasto
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // NAVEGAÇÃO
+  const Navbar = () => (
+    <div className="fixed bottom-0 w-full bg-slate-900 border-t border-slate-800 pb-safe pt-2 px-6 flex justify-between items-center z-40 h-20">
+      <button 
+        onClick={() => { setView('finance'); setActiveSubject(null); }}
+        className={`flex flex-col items-center gap-1 transition-colors ${view === 'finance' ? 'text-emerald-400' : 'text-slate-500'}`}
+      >
+        <PieChart size={24} />
+        <span className="text-[10px] font-medium">Finanças</span>
+      </button>
+
+      <button 
+        onClick={() => { setView('dashboard'); setActiveSubject(null); }}
+        className="flex flex-col items-center justify-center -mt-8 bg-slate-800 border-4 border-slate-900 w-16 h-16 rounded-full shadow-lg shadow-black/50 text-emerald-500 relative"
+      >
+        <div className={`absolute inset-0 bg-emerald-500/20 rounded-full blur-md ${view === 'dashboard' ? 'opacity-100' : 'opacity-0'}`}></div>
+        <div className="relative bg-slate-800 w-full h-full rounded-full flex items-center justify-center">
+            <div className="grid grid-cols-2 gap-1">
+                <div className="w-2 h-2 bg-emerald-500 rounded-sm"></div>
+                <div className="w-2 h-2 bg-white rounded-sm"></div>
+                <div className="w-2 h-2 bg-white rounded-sm"></div>
+                <div className="w-2 h-2 bg-emerald-500 rounded-sm"></div>
+            </div>
+        </div>
+      </button>
+
+      <button 
+        onClick={() => { setView('studies'); setActiveSubject(null); }}
+        className={`flex flex-col items-center gap-1 transition-colors ${view === 'studies' ? 'text-emerald-400' : 'text-slate-500'}`}
+      >
+        <BookOpen size={24} />
+        <span className="text-[10px] font-medium">Estudos</span>
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="bg-slate-900 min-h-screen text-slate-50 font-sans selection:bg-emerald-500 selection:text-white pb-20">
+      {view === 'dashboard' && <DashboardScreen />}
+      {view === 'finance' && <FinanceScreen />}
+      {view === 'studies' && <StudiesScreen />}
+      
+      {view !== 'welcome' && <Navbar />}
+      {isAddExpenseOpen && <AddExpenseModal />}
+    </div>
+  );
+};
+
+export default LifeFocusApp;
+
